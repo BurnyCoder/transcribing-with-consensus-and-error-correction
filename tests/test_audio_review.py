@@ -4,8 +4,8 @@ import json
 import subprocess
 from types import SimpleNamespace
 
-import pytest
 import httpx2
+import pytest
 from openai import OpenAI
 
 from transcribe_consensus import load_raw, parse_args
@@ -183,9 +183,12 @@ def test_sdk_serializes_inline_audio_and_rejects_truncation():
         message = {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "partial"}]}
         return httpx2.Response(200, json={"status": "incomplete", "output": [message]})
 
-    with OpenAI(api_key="offline", http_client=httpx2.Client(transport=httpx2.MockTransport(handle))) as client:
-        with pytest.raises(ValueError, match="incomplete"):
-            ask(client, "test", AUDIO_MODEL, "Listen", "Transcribe", [("Audio", "audio/mpeg", b"abc")])
+    transport = httpx2.MockTransport(handle)
+    with (
+        OpenAI(api_key="offline", http_client=httpx2.Client(transport=transport)) as client,
+        pytest.raises(ValueError, match="incomplete"),
+    ):
+        ask(client, "test", AUDIO_MODEL, "Listen", "Transcribe", [("Audio", "audio/mpeg", b"abc")])
 
 
 def test_prompt_only_has_distinct_run_id_and_no_legacy_models(recording):

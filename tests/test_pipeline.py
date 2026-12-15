@@ -6,10 +6,22 @@ from types import SimpleNamespace
 import pytest
 
 from transcribe_consensus import load_raw, parse_args, write_outputs
-from transcribe_consensus.audio import chunk_seconds, duration_seconds, extract_audio, prepare_chunks, split_audio
+from transcribe_consensus.audio import (
+    chunk_seconds,
+    duration_seconds,
+    extract_audio,
+    prepare_chunks,
+    split_audio,
+)
 from transcribe_consensus.correct import build_correction_prompt, correct
 from transcribe_consensus.merge import build_prompt
-from transcribe_consensus.stt import MODELS, Segment, Transcript, language_runs, transcribe
+from transcribe_consensus.stt import (
+    MODELS,
+    Segment,
+    Transcript,
+    language_runs,
+    transcribe,
+)
 
 
 @pytest.fixture
