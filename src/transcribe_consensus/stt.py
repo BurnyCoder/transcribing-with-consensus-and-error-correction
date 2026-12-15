@@ -82,7 +82,8 @@ def language_runs(spec: ModelSpec, languages: list[str]) -> list[list[str]]:
     return [[lang] for lang in languages] if spec.language and languages else [[]]
 
 
-def transcribe(client: OpenAI, spec: ModelSpec, chunks: list[tuple[Path, float]], languages: list[str], prompt: str | None) -> Transcript:
+def transcribe(client: OpenAI, spec: ModelSpec, chunks: list[tuple[Path, float]], languages: list[str],
+               prompt: str | None, *, run_id: str | None = None) -> Transcript:
     """Send every chunk to `spec.name`, concatenating texts and offsetting segment times by chunk start.
 
     `languages` comes from `language_runs`: empty for auto-detect, one code for `language` models.
@@ -94,7 +95,7 @@ def transcribe(client: OpenAI, spec: ModelSpec, chunks: list[tuple[Path, float]]
         kwargs["language"] = languages[0]
     if prompt and spec.prompt:
         kwargs["prompt"] = prompt
-    run_id = f"{spec.name}[{','.join(languages)}]" if languages else spec.name
+    run_id = run_id or (f"{spec.name}[{','.join(languages)}]" if languages else spec.name)
     log.info("%s: request kwargs=%s", run_id, kwargs)
     texts, segments = [], []
     for path, offset in chunks:
