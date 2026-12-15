@@ -13,7 +13,7 @@ from .correct import correct
 from .merge import AUDIO_MODEL, Audio, ask, consensus
 from .player import render_player
 from .stt import MODELS, Segment, Transcript, transcribe
-from .turns import parse_turns
+from .turns import parse_turns, timing_checks
 
 log = logging.getLogger("transcribe")
 DIRECT = f"{AUDIO_MODEL}[audio]"
@@ -122,6 +122,14 @@ def run_audio_review(client: OpenAI, args: Namespace) -> str:
     duration = _prepare(args, folder, mp3)
     audio = [("Full recording", "audio/mpeg", mp3.read_bytes())]
     runs = _collect(client, args, mp3, audio, duration)
+    # Text-only models provide no time anchors. Omit timing checks for them.
+    report = {}
+    for run in runs:
+        entry = {"segments": len(run.segments), "characters": len(run.text)}
+        if run.segments:
+            entry.update(timing_checks(run.segments, duration))
+        report[run.run_id] = entry
+    save(folder / "raw-review.json", json.dumps(report, indent=2, ensure_ascii=False))
     if args.no_merge:
         return runs[0].render()
 

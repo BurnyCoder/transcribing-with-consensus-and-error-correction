@@ -1,6 +1,10 @@
 """Use the same timeline for validation, clip selection and the local player."""
 import re
+from collections import Counter
+from collections.abc import Sequence
 from typing import NamedTuple
+
+from .stt import Segment
 
 
 class Turn(NamedTuple):
@@ -36,3 +40,14 @@ def parse_turns(text: str, duration: float, reference: list[Turn] | None = None)
     if not turns or (reference is not None and len(turns) != len(reference)):
         raise ValueError("Transcript is empty or line count changed")
     return turns
+
+
+def timing_checks(turns: Sequence[Turn | Segment], duration: float) -> dict:
+    """Find listening candidates, never delete words on the basis of these heuristics."""
+    starts = [t.start for t in turns]
+    return {
+        "speakers": Counter(t.speaker for t in turns if t.speaker),
+        "first_start_seconds": starts[0], "last_start_seconds": starts[-1],
+        "repeated_phrase_lines": [i for i, t in enumerate(turns, 1) if re.search(r"(.{2,240})\1{3}", t.text)],
+        "long_intervals_seconds": [[a, b] for a, b in zip([0] + starts, starts + [duration]) if b - a >= 18],
+    }

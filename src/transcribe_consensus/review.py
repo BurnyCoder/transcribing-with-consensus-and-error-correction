@@ -3,9 +3,7 @@ import argparse
 import json
 import logging
 import os
-import re
 import subprocess
-from collections import Counter
 from itertools import batched
 from pathlib import Path
 
@@ -17,23 +15,20 @@ from .audio import duration_seconds, extract_audio
 from .log import get_logger
 from .merge import AUDIO_MODEL, ask
 from .player import render_player
-from .turns import Turn, parse_turns
+from .turns import Turn, parse_turns, timing_checks
 
 log = logging.getLogger("transcribe")
 
 
 def _report(turns: list[Turn], duration: float, changed: list[int]) -> dict:
     """Suggest places to listen. Silence and genuine repetitions can trigger these checks."""
-    starts = [t.start for t in turns]
     return {
         "duration_seconds": duration, "lines": len(turns),
-        "speakers": Counter(t.speaker for t in turns),
+        **timing_checks(turns, duration),
         "flagged_lines": [i for i, t in enumerate(turns, 1) if t.flagged],
         "changed_lines": changed,
         "uncertain_words": sum(t.text.count("[?]") for t in turns),
         "unclear_spans": sum(t.text.count("[~]") for t in turns),
-        "repeated_phrase_lines": [i for i, t in enumerate(turns, 1) if re.search(r"(.{2,65})\1{3}", t.text)],
-        "long_intervals_seconds": [[a, b] for a, b in zip([0] + starts, starts + [duration]) if b - a >= 18],
     }
 
 
@@ -60,7 +55,7 @@ def _extract_clips(src: Path, folder: Path, ranges: list[tuple[float, float]]) -
     clips = []
     folder.mkdir(exist_ok=True)
     for start, end in ranges:
-        path = folder / f"{start:g}-{end:g}.wav"
+        path = folder / f"{start:.12g}-{end:.12g}.wav"
         subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", str(start), "-t", str(end - start),
                         "-i", str(src), "-vn", "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(path)], check=True)
         clips.append(path)

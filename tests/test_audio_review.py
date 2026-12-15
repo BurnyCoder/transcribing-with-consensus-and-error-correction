@@ -11,7 +11,7 @@ from openai import OpenAI
 from transcribe_consensus import load_raw, parse_args
 from transcribe_consensus.audio_review import run_audio_review
 from transcribe_consensus.merge import AUDIO_MODEL, ask
-from transcribe_consensus.turns import parse_turns
+from transcribe_consensus.turns import parse_turns, timing_checks
 
 
 @pytest.fixture
@@ -80,6 +80,18 @@ def test_six_readings_and_audio_at_all_three_stages(recording):
     assert (directory / "corrected.txt").read_text(encoding="utf-8") == CORRECTED
     assert "Good day" in (directory / "corrections.diff").read_text(encoding="utf-8")
     assert (directory / "review.html").is_file()
+    report = json.loads((directory / "raw-review.json").read_text(encoding="utf-8"))
+    assert report["gpt-transcribe"]["segments"] == 0
+    assert "long_intervals_seconds" not in report["gpt-transcribe"]
+    assert report["gpt-6.3-astra[audio]"]["speakers"] == {"A": 2, "B": 1}
+
+
+def test_timing_checks_surface_gaps_and_loops_without_deleting_speech():
+    turns = parse_turns("[0:01] A: Hello.\n[0:22] B: um um um um um\n[0:24] A: Bye.", 48)
+    findings = timing_checks(turns, 48)
+    assert findings["long_intervals_seconds"] == [[1, 22], [24, 48]]
+    assert findings["repeated_phrase_lines"] == [2]
+    assert turns[1].text == "um um um um um"
 
 
 def test_bad_proofread_is_rejected_and_retry_reuses_finished_phases(recording):
