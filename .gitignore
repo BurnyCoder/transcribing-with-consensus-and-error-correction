@@ -15,3 +15,11 @@ logs/
 *.mp4
 *.wav
 *.m4a
+*.aac
+*.flac
+*.mpeg
+*.mpga
+*.ogg
+*.webm
+# Sibling text exports for recordings placed in the repository root.
+/*.txt

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title · Transcript</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#182c3f;background:#f6f7f9;font:16px/1.55 "Segoe UI",sans-serif}
+main{width:min(100%,896px);margin:auto;background:white;min-height:100vh;box-shadow:0 0 0 1px #e6ebf0}
+header{padding:24px 32px 14px;display:flex;align-items:center;gap:14px}
+svg{flex:none;background:#154c50;color:#bef5dc;border-radius:12px;padding:8px;width:46px;height:46px}
+h1{overflow-wrap:anywhere;font-size:25px;line-height:1.2;letter-spacing:-.7px;margin:0}
+small{font-size:14px;color:#516174}
+section{position:sticky;top:0;background:#fff;padding:6px 32px 14px;border-bottom:1px solid #d5dfe6;z-index:1}
+audio{display:block;width:100%;height:44px}
+nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}
+label{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px;font-weight:600;min-height:30px}
+input{width:17px;height:17px;accent-color:#146255;margin:0}
+ol{list-style:none;padding:0 24px 50px;margin:0}
+li{display:grid;grid-template-columns:74px 27px 1fr;align-items:start;gap:12px;padding:12px 8px;border-bottom:1px solid #edf0f3;scroll-margin:160px 0 80px}
+li[hidden],#problem[hidden]{display:none}
+li.current{background:#e8f7f3;box-shadow:inset 3px 0 #147366}
+li span{overflow-wrap:anywhere;min-width:0}
+b{overflow-wrap:anywhere;background:#e8eef3;border-radius:8px;font-size:14px;line-height:26px;text-align:center}
+.A{color:#0a6655;background:#d6f6eb}
+.B{color:#4d45a4;background:#eeebff}
+mark{background:#ffebb2;color:#784400;border-radius:3px;padding:0 3px}
+button{color:#2c536f;font:600 14px/26px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;border:0;border-radius:6px;background:#f2f5f8;cursor:pointer}
+button:before{content:"▶";font-size:10px;margin-right:5px}
+button:hover,button:focus-visible{color:white;background:#23536a}
+#problem{color:#8f2d1f}
+@media(max-width:610px){
+header{padding:18px 16px 10px}section{padding:3px 16px 8px}nav{gap:4px;margin-top:8px}
+ol{padding:0 6px 28px}li{gap:8px;grid-template-columns:61px 24px 1fr;padding:12px 8px;scroll-margin-top:185px}
+button{font-size:13px;padding:0 2px;line-height:30px}button:before{font-size:9px;margin-right:3px}
+b{line-height:24px}li span{font-size:15px}small{font-size:13px}
+}
+</style>
+<main>
+<header><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 13v6 M9 7v18 M15 3v26 M21 9v14 M27 12v8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+<div><h1>$title</h1><small>Choose a timestamp to play that line.</small></div></header>
+<section><audio controls preload="metadata" src="$media" aria-label="Recording"></audio>
+<nav><small><mark>[?]</mark> Uncertain word &nbsp; <mark>[~]</mark> Unclear speech</small>
+<label><input type="checkbox"> Only flagged lines ($count)</label></nav>
+<small role="alert" id="problem" hidden>Open this file in a browser with $title.mp3 in the same folder.</small></section>
+<ol>$rows</ol></main>
+<script>
+// All playback and filtering stays local to the page.
+const player=document.querySelector('audio'), filter=document.querySelector('input');
+const lines=Array.from(document.querySelectorAll('li'));
+const problem=document.getElementById('problem');
+player.addEventListener('error',()=>problem.hidden=false);
+if(player.error) problem.hidden=false;
+// Each timestamp is relative to the start of the local recording.
+// https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/currentTime
+for (const line of lines) line.querySelector('button').onclick=async()=>{
+    player.currentTime=Number(line.dataset.time);
+    try {await player.play(); problem.hidden=true} catch(e){if(e.name!=='AbortError') problem.hidden=false}
+};
+let last=-1;
+// Multiple speakers may share the same starting second.
+function highlight(){
+    const t=lines.findLast(row=>Number(row.dataset.time)<=player.currentTime)?.dataset.time;
+    if(last===t) return;
+    for(const row of lines) row.classList.toggle('current',row.dataset.time===t);
+    last=t;
+}
+player.addEventListener('timeupdate',highlight);
+player.addEventListener('seeked',highlight);
+function selectLines(){
+    for(const row of lines) row.hidden=filter.checked && !row.classList.contains('flag');
+    window.scrollTo(0,0);
+}
+filter.addEventListener('change',selectLines);
+selectLines();
+</script></html>

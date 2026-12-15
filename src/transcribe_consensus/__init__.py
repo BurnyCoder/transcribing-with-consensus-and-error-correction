@@ -6,68 +6,62 @@ the phases in order: prepare audio chunks (audio.py) -> transcribe with each req
 mishearings (correct.py) -> write every intermediate result.
 """
 import argparse
-import difflib
-import json
 import os
 import sys
-from dataclasses import asdict
 from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from .artifacts import load_raw, write_outputs
 from .audio import prepare_chunks
+from .audio_review import run_audio_review
 from .correct import correct
 from .log import get_logger
-from .merge import consensus
-from .stt import MODELS, Segment, Transcript, language_runs, transcribe
+from .merge import AUDIO_MODEL, consensus
+from .stt import MODELS, language_runs, transcribe
 
 # gpt-transcribe for the best text, whisper-1 for timestamps, the diarize model for speaker labels.
 DEFAULT_MODELS = "gpt-transcribe,whisper-1,gpt-4o-transcribe-diarize"
-# OpenAI's "most capable model": https://developers.openai.com/api/docs/models/gpt-6-astra
+# Keep the original text-only workflow's default when audio review is not requested.
 DEFAULT_LLM = "gpt-6-astra"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """CLI surface; every option can also be set in .env (see .env.example)."""
+    """CLI surface. Keep extra billable audio passes opt-in on the command line."""
     p = argparse.ArgumentParser(prog="transcribe-consensus", description=__doc__.splitlines()[0])
     p.add_argument("input", type=Path, help="video or audio file")
     p.add_argument("--models", default=os.getenv("TRANSCRIBE_MODELS", DEFAULT_MODELS),
                    help=f"comma-separated subset of {list(MODELS)} (default: %(default)s)")
     p.add_argument("--languages", default=os.getenv("TRANSCRIBE_LANGUAGES", ""),
-                   help="comma-separated ISO-639-1 codes; each language runs each model once (default: auto-detect)")
+                   help="comma-separated language hints (default: auto-detect)")
+    p.add_argument("--audio-review", action="store_true",
+                   help="add a direct speaker reading, audio-backed merge, correction and offline player")
+    p.add_argument("--whisper-languages",
+                   help="extra single-language Whisper readings in --audio-review mode, e.g. sk,cs")
     p.add_argument("--prompt", default=os.getenv("TRANSCRIBE_PROMPT"), help="vocabulary/style hint passed to the STT models")
     p.add_argument("--context", default=os.getenv("TRANSCRIBE_CONTEXT"), help="description of the recording for the merge step")
-    p.add_argument("--merge-model", default=os.getenv("TRANSCRIBE_MERGE_MODEL", DEFAULT_LLM), help="chat model for the consensus step")
+    p.add_argument("--merge-model", help="text consensus model (audio review uses GPT-6.3 Astra)")
     p.add_argument("--no-merge", action="store_true", help="skip the consensus step")
-    p.add_argument("--correct-model", default=os.getenv("TRANSCRIBE_CORRECT_MODEL", DEFAULT_LLM), help="chat model for the error-correction step")
+    p.add_argument("--correct-model", help="text correction model (audio review uses GPT-6.3 Astra)")
     p.add_argument("--no-correct", action="store_true", help="skip the error-correction step")
     p.add_argument("--out", type=Path, default=Path(os.getenv("TRANSCRIBE_OUT", "output")), help="output directory")
-    p.add_argument("--from-raw", type=Path, help="skip audio+STT phases and re-run merge and correction on a previous raw.json")
-    return p.parse_args(argv)
-
-
-def load_raw(path: Path) -> list[Transcript]:
-    """Inverse of the raw.json dump: rebuild Transcript objects so the merge phase can be re-run alone."""
-    return [Transcript(d["run_id"], d["text"], [Segment(**s) for s in d["segments"]]) for d in json.loads(path.read_text(encoding="utf-8"))]
-
-
-def write_outputs(out_dir: Path, stem: str, transcripts: list[Transcript], merged: str | None, corrected: str | None = None) -> Path:
-    """Persist one .txt per model run, raw.json, consensus.txt, corrected.txt and the consensus->corrected diff."""
-    d = out_dir / stem
-    d.mkdir(parents=True, exist_ok=True)
-    for t in transcripts:
-        (d / f"{t.run_id}.txt").write_text(t.render(), encoding="utf-8")
-    (d / "raw.json").write_text(json.dumps([asdict(t) for t in transcripts], ensure_ascii=False, indent=1), encoding="utf-8")
-    if merged is not None:
-        (d / "consensus.txt").write_text(merged, encoding="utf-8")
-    if corrected is not None:
-        (d / "corrected.txt").write_text(corrected, encoding="utf-8")
-        before = merged if merged is not None else transcripts[0].render()  # what phase 4 was given
-        # lineterm="" + "\n".join: difflib's documented way to diff inputs without trailing newlines
-        diff = difflib.unified_diff(before.splitlines(), corrected.splitlines(), "input", "corrected.txt", n=0, lineterm="")
-        (d / "corrections.diff").write_text("\n".join(diff) + "\n", encoding="utf-8")
-    return d
+    p.add_argument("--from-raw", type=Path, help="reuse speech-to-text readings from a previous raw.json")
+    args = p.parse_args(argv)
+    if args.audio_review:
+        if args.whisper_languages is None:
+            args.whisper_languages = os.getenv("TRANSCRIBE_WHISPER_LANGUAGES", "")
+        if any(m and m != AUDIO_MODEL for m in (args.merge_model, args.correct_model)):
+            p.error(f"--audio-review requires {AUDIO_MODEL} for merge and correction")
+        if args.no_merge and not args.no_correct:
+            p.error("Use --no-merge --no-correct together for a raw-only audio review")
+        args.merge_model = args.correct_model = AUDIO_MODEL
+    else:
+        if args.whisper_languages:
+            p.error("--whisper-languages requires --audio-review")
+        args.merge_model = args.merge_model or os.getenv("TRANSCRIBE_MERGE_MODEL", DEFAULT_LLM)
+        args.correct_model = args.correct_model or os.getenv("TRANSCRIBE_CORRECT_MODEL", DEFAULT_LLM)
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -76,6 +70,11 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     log = get_logger()
     sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to a legacy codepage
+    if args.audio_review:
+        print(run_audio_review(OpenAI(timeout=1000.0, max_retries=1), args))
+        return
+    if (args.out / args.input.stem / "audio-review.json").exists():
+        raise ValueError("This directory contains an audio review. Choose a different --out for the standard run.")
     client = OpenAI()  # reads OPENAI_API_KEY from the environment
     specs = [MODELS[m.strip()] for m in args.models.split(",") if m.strip()]
     languages = [l.strip() for l in args.languages.split(",") if l.strip()]  # empty = auto-detect

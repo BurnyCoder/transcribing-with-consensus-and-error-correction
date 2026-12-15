@@ -10,7 +10,7 @@ every change for review.
 """
 from openai import OpenAI
 
-from .merge import ask, build_prompt
+from .merge import Audio, ask, build_prompt
 from .stt import Transcript
 
 # Content-agnostic proofreading rules (domain hints go through --context, never into this text).
@@ -38,6 +38,7 @@ def build_correction_prompt(text: str, transcripts: list[Transcript], context: s
     return "\n\n".join(head + [f"===== TRANSCRIPT TO CORRECT =====\n{text}", build_prompt(transcripts, None)])
 
 
-def correct(client: OpenAI, text: str, transcripts: list[Transcript], model: str, context: str | None) -> str:
+def correct(client: OpenAI, text: str, transcripts: list[Transcript], model: str, context: str | None,
+            *, audio: Audio | None = None) -> str:
     """Call the Responses API once and return the corrected transcript."""
-    return ask(client, "correct", model, INSTRUCTIONS, build_correction_prompt(text, transcripts, context))
+    return ask(client, "correct", model, INSTRUCTIONS, build_correction_prompt(text, transcripts, context), audio)
