@@ -134,6 +134,19 @@ def test_from_raw_does_not_repeat_saved_models(recording):
         load_raw(raw)
 
 
+def test_from_raw_adds_only_missing_hint_passes(recording):
+    """Choose languages after inspecting the automatic results, without paying for them twice."""
+    imported = recording.parent / "raw.json"
+    imported.write_text(json.dumps([{"run_id": model, "text": "Hi.", "segments": []}
+                                    for model in ["gpt-transcribe", "whisper-1", "gpt-4o-transcribe-diarize"]]))
+    args = options(recording, "--from-raw", str(imported))
+    client = Client([READING, READING, CORRECTED])
+    run_audio_review(client, args)
+    assert [r["model"] for r in client.speech] == ["gpt-transcribe", "whisper-1"]
+    assert client.speech[0]["languages"] == ["cs", "sk", "en"] and client.speech[1]["language"] == "sk"
+    assert len(load_raw(args.out / recording.stem / "raw.json")) == 6
+
+
 @pytest.mark.parametrize("text", ["", "comment", "[0:61] A: bad", "[0:05] A: late",
                                   "[0:02] A: a\n[0:01] B: b", "[0:00] A: "])
 def test_reject_invalid_turns(text):

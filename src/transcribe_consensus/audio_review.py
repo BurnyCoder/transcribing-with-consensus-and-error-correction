@@ -38,7 +38,8 @@ def _readings(args: Namespace) -> list[tuple[str, list[str], str | None]]:
     languages, whisper = _csv(args.languages), _csv(args.whisper_languages)
     if any(not re.fullmatch("[a-z]{2}", code) for code in languages + whisper):
         raise ValueError("Use lowercase two-letter language codes, e.g. cs,sk,en")
-    plan = [(name, [], None) for name in models]
+    # Imports supply the baseline. Only add explicitly configured hint passes that are missing.
+    plan = [] if args.from_raw else [(name, [], None) for name in models]
     if languages or args.prompt:
         if "gpt-transcribe" not in models:
             raise ValueError("Include gpt-transcribe for --languages or --prompt in audio review")
@@ -91,12 +92,11 @@ def _collect(client: OpenAI, args: Namespace, mp3: Path, audio: Audio, duration:
     source = raw if raw.exists() else args.from_raw
     runs = load_raw(source) if source else []
     saved = {t.run_id for t in runs}
-    for model, hints, prompt in ([] if args.from_raw else _readings(args)):
+    for model, hints, prompt in _readings(args):
         run_id = model + (f"[{','.join(hints)}]" if hints else "[prompt]" if prompt else "")
         if run_id in saved:
             continue
-        reading = transcribe(client, MODELS[model], [(mp3, 0.0)], hints, prompt)
-        reading.run_id = run_id
+        reading = transcribe(client, MODELS[model], [(mp3, 0.0)], hints, prompt, run_id=run_id)
         if not reading.render().strip():
             raise ValueError(f"No speech returned by {run_id}")
         runs.append(reading)

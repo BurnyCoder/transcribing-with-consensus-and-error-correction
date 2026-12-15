@@ -46,7 +46,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--correct-model", help="text correction model (audio review uses GPT-6.3 Astra)")
     p.add_argument("--no-correct", action="store_true", help="skip the error-correction step")
     p.add_argument("--out", type=Path, default=Path(os.getenv("TRANSCRIBE_OUT", "output")), help="output directory")
-    p.add_argument("--from-raw", type=Path, help="reuse speech-to-text readings from a previous raw.json")
+    p.add_argument("--from-raw", type=Path,
+                   help="reuse raw.json. Audio review adds missing requested hint passes and the voice reading")
     args = p.parse_args(argv)
     if args.audio_review:
         if args.whisper_languages is None:
