@@ -5,7 +5,7 @@ from openai import OpenAI, OpenAIError
 
 def main() -> None:
     """Use the same dotenv loader as transcription. Never echo a rejected credential."""
-    load_dotenv()
+    load_dotenv(".env")
     try:
         # https://developers.openai.com/api/reference/resources/models/methods/list
         models = OpenAI().models.list()

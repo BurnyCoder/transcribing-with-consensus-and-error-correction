@@ -67,7 +67,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     """Entry point: load .env, parse args, run the phases, print the final transcript."""
-    load_dotenv()
+    load_dotenv(".env")
     args = parse_args(argv)
     log = get_logger()
     sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to a legacy codepage

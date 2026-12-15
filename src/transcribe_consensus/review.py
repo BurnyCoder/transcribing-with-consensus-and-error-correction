@@ -84,7 +84,7 @@ def _listen(clips: list[Path], folder: Path, languages: str) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     """Rebuild the player and review report from the saved turn sequence."""
-    load_dotenv()
+    load_dotenv(".env")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="original recording")
     parser.add_argument("--out", type=Path, default=Path(os.getenv("TRANSCRIBE_OUT", "output")))

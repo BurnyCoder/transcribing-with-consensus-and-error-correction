@@ -107,6 +107,7 @@ uv run transcribe.py recording.mp4 --from-raw output/recording/raw.json --merge-
 
 See [`.env.example`](.env.example) for supported defaults and `--help` on either script for CLI options.
 `--audio-review` and `--ask` are explicit command-line choices.
+The installed commands are `transcribe-consensus` and `transcribe-review`.
 
 ## What you get
 
